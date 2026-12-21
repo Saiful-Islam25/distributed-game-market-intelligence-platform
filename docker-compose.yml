@@ -1,0 +1,90 @@
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    restart: always
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    environment:
+      - CLUSTER_NAME=de-cluster
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+      - HDFS_CONF_dfs_replication=3
+      - HDFS_CONF_dfs_namenode_replication_min=1
+      - HDFS_CONF_dfs_namenode_replication_work_multiplier_per_iteration=4
+      - HDFS_CONF_dfs_namenode_replication_max___streams=4
+      - HDFS_CONF_dfs_namenode_replication_max___streams___hard___limit=8
+      - HDFS_CONF_dfs_datanode_balance_bandwidthPerSec=104857600
+      - HDFS_CONF_dfs_permissions_enabled=false
+      - HDFS_CONF_dfs_namenode_datanode_registration_ip___hostname___check=false
+      - HDFS_CONF_dfs_client_use_datanode_hostname=true
+      - HDFS_CONF_dfs_heartbeat_interval=3
+      - HDFS_CONF_dfs_namenode_heartbeat_recheck___interval=15000
+      - HDFS_CONF_dfs_client_block_write_replace___datanode___on___failure_enable=true
+      - HDFS_CONF_dfs_client_block_write_replace___datanode___on___failure_policy=ALWAYS
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode1
+    restart: always
+    network_mode: host
+    extra_hosts:
+      - "namenode:100.72.241.126"
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://100.72.241.126:9000
+      - HDFS_CONF_dfs_replication=3
+      - HDFS_CONF_dfs_permissions_enabled=false
+      - HDFS_CONF_dfs_datanode_hostname=100.72.241.126
+      - HDFS_CONF_dfs_datanode_address=100.72.241.126:9866
+      - HDFS_CONF_dfs_datanode_http_address=100.72.241.126:9864
+      - HDFS_CONF_dfs_datanode_ipc_address=100.72.241.126:9867
+    volumes:
+      - hadoop_datanode:/hadoop/dfs/data
+
+  spark-master:
+    image: apache/spark:3.5.3-python3
+    container_name: spark-master
+    restart: always
+    network_mode: host
+    extra_hosts:
+      - "namenode:100.72.241.126"
+    environment:
+      - SPARK_LOCAL_IP=100.72.241.126
+      - SPARK_PUBLIC_DNS=100.72.241.126
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master --host 100.72.241.126 --port 7077 --webui-port 8080
+
+  spark-worker:
+    image: apache/spark:3.5.3-python3
+    container_name: spark-worker1
+    restart: always
+    network_mode: host
+    depends_on:
+      - spark-master
+    extra_hosts:
+      - "namenode:100.72.241.126"
+    environment:
+      - SPARK_LOCAL_IP=100.72.241.126
+      - SPARK_PUBLIC_DNS=100.72.241.126
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_MEMORY=2g
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker --host 100.72.241.126 --port 7078 --webui-port 8081 spark://100.72.241.126:7077
+
+  postgres:
+    image: postgres:15
+    container_name: project_postgres
+    restart: always
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=adminpassword
+      - POSTGRES_DB=project_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode:
+  postgres_data:
